@@ -7,7 +7,7 @@ permissions:
   contents: write
 jobs:
   ipa:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -54,7 +54,7 @@ jobs:
 
   captures:
     needs: ipa
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
