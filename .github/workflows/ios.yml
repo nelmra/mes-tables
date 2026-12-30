@@ -1,0 +1,91 @@
+name: iPhone
+on:
+  push:
+    branches-ignore: [ci-captures]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Préparer le projet iOS
+        run: |
+          set -o pipefail
+          {
+            flutter create --platforms=ios --org com.nassim --project-name mes_tables .
+            P=ios/Runner/Info.plist
+            /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'Pour afficher les restaurants autour de toi.'" $P
+            /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'Mes Tables'" $P
+            sed -i '' 's/com\.nassim\.mesTables/com.nassim.resto/g' ios/Runner.xcodeproj/project.pbxproj
+            flutter pub get
+          } 2>&1 | tee -a build.log
+      - name: Analyser et tester
+        run: |
+          set -o pipefail
+          { flutter analyze --no-fatal-infos && flutter test; } 2>&1 | tee -a build.log
+      - name: Compiler sans signature
+        run: |
+          set -o pipefail
+          flutter build ios --release --no-codesign 2>&1 | tee -a build.log
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry MesTables.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MesTables-ipa
+          path: MesTables.ipa
+      - name: Publier le téléchargement
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "ios-$GITHUB_RUN_NUMBER" MesTables.ipa --target "$GITHUB_SHA" --prerelease \
+            --title "iPhone $GITHUB_RUN_NUMBER" --notes "IPA non signé, à installer avec Sideloadly."
+      - name: Remonter les erreurs
+        if: failure()
+        run: |
+          echo "::error::$(grep -E 'error|Error|warning •|Expected|Actual|failed|\[E\]' build.log | tail -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+
+  captures:
+    needs: ipa
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Parcours sur simulateur
+        run: |
+          set -o pipefail
+          {
+            flutter create --platforms=ios --org com.nassim --project-name mes_tables .
+            flutter pub get
+            ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
+            xcrun simctl boot "$ID"
+            xcrun simctl bootstatus "$ID"
+            flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart -d "$ID"
+          } 2>&1 | tee -a build.log
+      - name: Enregistrer les captures
+        if: always()
+        run: |
+          [ -d captures ] || exit 0
+          mv captures "$RUNNER_TEMP/captures"
+          git checkout -q --orphan ci-captures
+          git rm -rfq --cached .
+          git clean -qfdx
+          cp "$RUNNER_TEMP"/captures/*.png .
+          git add ./*.png
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Captures $GITHUB_RUN_NUMBER"
+          git push -qf origin ci-captures
+      - name: Remonter les erreurs
+        if: failure()
+        run: |
+          echo "::error::$(grep -E 'error|Error|Exception|Expected|Actual|failed|\[E\]' build.log | tail -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"

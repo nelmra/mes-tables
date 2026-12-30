@@ -1,0 +1,31 @@
+name: mes_tables
+description: Carte de restaurants avec tags, avis et chat.
+publish_to: none
+version: 0.3.0+3
+environment:
+  sdk: ^3.10.0
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_map: ^8.3.2
+  latlong2: ">=0.9.1 <0.11.0"
+  geolocator: ^14.2.0
+  http: ^1.2.0
+  path_provider: ^2.1.5
+  share_plus: ^13.3.1
+  url_launcher: ^6.3.0
+  characters: ^1.3.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Display
+      fonts:
+        - asset: assets/display-700.ttf
+          weight: 700
+        - asset: assets/display-800.ttf
+          weight: 800
