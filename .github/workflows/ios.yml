@@ -5,9 +5,36 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Analyser et tester
+        run: |
+          set -o pipefail
+          {
+            flutter create --platforms=ios --org com.nassim --project-name mes_tables .
+            flutter pub get
+            flutter analyze --no-fatal-infos
+            flutter test
+          } 2>&1 | tee build.log
+      - name: Remonter les erreurs
+        if: failure()
+        run: |
+          echo "::error::$(grep -E 'error|Error|warning •|Expected|Actual|failed|\[E\]' build.log | tail -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+
   ipa:
-    runs-on: macos-26-intel
+    needs: verification
+    runs-on: ${{ vars.RUNNER_MAC || 'macos-26-intel' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -26,10 +53,6 @@ jobs:
             sed -i '' 's/com\.nassim\.mesTables/com.nassim.resto/g' ios/Runner.xcodeproj/project.pbxproj
             flutter pub get
           } 2>&1 | tee -a build.log
-      - name: Analyser et tester
-        run: |
-          set -o pipefail
-          { flutter analyze --no-fatal-infos && flutter test; } 2>&1 | tee -a build.log
       - name: Compiler sans signature
         run: |
           set -o pipefail
@@ -54,7 +77,7 @@ jobs:
 
   captures:
     needs: ipa
-    runs-on: macos-26-intel
+    runs-on: ${{ vars.RUNNER_MAC || 'macos-26-intel' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
