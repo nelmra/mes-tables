@@ -1,7 +1,7 @@
 name: iPhone
 on:
   push:
-    branches-ignore: [ci-captures]
+    branches-ignore: [ci-captures, sonde]
   workflow_dispatch:
 permissions:
   contents: write
