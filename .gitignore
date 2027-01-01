@@ -1,7 +1,6 @@
 .dart_tool/
 build/
 ios/
-android/
 pubspec.lock
 .metadata
 *.iml

@@ -1,0 +1,45 @@
+name: Android
+on:
+  push:
+    branches: [flutter, main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android-${{ github.ref }}
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Préparer le projet Android s'il manque
+        run: |
+          [ -d android ] && exit 0
+          flutter create --platforms=android --org com.nassim --project-name mes_tables .
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="mes_tables"/android:label="Mes Tables"/' $M
+          sed -i '0,/<application/s//<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"\/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"\/>\n    <application/' $M
+          sed -i '0,/<queries>/s//<queries>\n        <intent>\n            <action android:name="android.intent.action.VIEW"\/>\n            <data android:scheme="https"\/>\n        <\/intent>/' $M
+      - name: Compiler l'APK
+        run: |
+          set -o pipefail
+          { flutter pub get && flutter build apk --debug; } 2>&1 | tee build.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MesTables-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+      - name: Enregistrer le projet Android dans le dépôt
+        run: |
+          git add android
+          git diff --cached --quiet && exit 0
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Projet Android généré"
+          git push -q
+      - name: Remonter les erreurs
+        if: failure()
+        run: |
+          echo "::error::$(grep -E 'error|Error|FAILURE|What went wrong|failed' build.log | tail -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
